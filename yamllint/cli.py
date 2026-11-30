@@ -14,10 +14,13 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import argparse
+import json
 import locale
 import os
+from pathlib import Path
 import platform
 import sys
+from urllib.parse import quote_from_bytes
 
 from yamllint import APP_DESCRIPTION, APP_NAME, APP_VERSION, linter
 from yamllint.config import YamlLintConfig, YamlLintConfigError
@@ -88,9 +91,63 @@ class Format:
         return line
 
 
-def show_problems(problems, file, args_format, no_warn):
+class SarifReport:
+    def __init__(self):
+        self.results = []
+
+    def add(self, problem, uri):
+        self.results.append({
+            'ruleId': problem.rule or 'syntax',
+            'level': problem.level,
+            'message': {'text': problem.desc},
+            'locations': [{
+                'physicalLocation': {
+                    'artifactLocation': {'uri': uri},
+                    'region': {
+                        'startLine': problem.line,
+                        'startColumn': problem.column,
+                    },
+                },
+            }],
+        })
+
+    def write(self):
+        rule_ids = sorted({result['ruleId'] for result in self.results})
+        report = {
+            'version': '2.1.0',
+            '$schema': ('https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/'
+                        'schemas/sarif-schema-2.1.0.json'),
+            'runs': [{
+                'tool': {'driver': {
+                    'name': APP_NAME,
+                    'version': APP_VERSION,
+                    'rules': [{'id': rule_id} for rule_id in rule_ids],
+                }},
+                'columnKind': 'unicodeCodePoints',
+                'results': self.results,
+            }],
+        }
+        print(json.dumps(report))
+
+
+def sarif_artifact_uri(file):
+    if file is None:
+        return 'stdin'
+
+    path = Path(file).resolve()
+    try:
+        relative_path = path.relative_to(Path.cwd().resolve())
+    except ValueError:
+        return path.as_uri()
+    return quote_from_bytes(os.fsencode(relative_path.as_posix()))
+
+
+def show_problems(problems, file, args_format, no_warn, sarif=None):
     max_level = 0
     first = True
+    uri = sarif_artifact_uri(file) if sarif is not None else None
+    if file is None:
+        file = 'stdin'
 
     if args_format == 'auto':
         if ('GITHUB_ACTIONS' in os.environ and
@@ -103,7 +160,9 @@ def show_problems(problems, file, args_format, no_warn):
         max_level = max(max_level, PROBLEM_LEVELS[problem.level])
         if no_warn and (problem.level != 'error'):
             continue
-        if args_format == 'parsable':
+        if sarif is not None:
+            sarif.add(problem, uri)
+        elif args_format == 'parsable':
             print(Format.parsable(problem, file))
         elif args_format == 'github':
             if first:
@@ -163,7 +222,7 @@ def run(argv=None):
                         help='list files to lint and exit')
     parser.add_argument('-f', '--format',
                         choices=('parsable', 'standard', 'colored', 'github',
-                                 'auto'),
+                                 'sarif', 'auto'),
                         default='auto', help='format for parsing output')
     parser.add_argument('-s', '--strict',
                         action='store_true',
@@ -214,6 +273,7 @@ def run(argv=None):
                 print(file)
         sys.exit(0)
 
+    sarif = SarifReport() if args.format == 'sarif' else None
     max_level = 0
 
     for file in find_files_recursively(args.files, conf):
@@ -225,7 +285,7 @@ def run(argv=None):
             print(e, file=sys.stderr)
             sys.exit(-1)
         prob_level = show_problems(problems, file, args_format=args.format,
-                                   no_warn=args.no_warnings)
+                                   no_warn=args.no_warnings, sarif=sarif)
         max_level = max(max_level, prob_level)
 
     # read yaml from stdin
@@ -238,9 +298,12 @@ def run(argv=None):
         except OSError as e:
             print(e, file=sys.stderr)
             sys.exit(-1)
-        prob_level = show_problems(problems, 'stdin', args_format=args.format,
-                                   no_warn=args.no_warnings)
+        prob_level = show_problems(problems, None, args_format=args.format,
+                                   no_warn=args.no_warnings, sarif=sarif)
         max_level = max(max_level, prob_level)
+
+    if sarif is not None:
+        sarif.write()
 
     if max_level == PROBLEM_LEVELS['error']:
         return_code = 1

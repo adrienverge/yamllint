@@ -107,6 +107,18 @@ machine (for instance for :doc:`syntax highlighting in text editors
  file.yml:57:1: [error] trailing spaces (trailing-spaces)
  file.yml:60:3: [error] wrong indentation: expected 4 but found 2 (indentation)
 
+Use ``-f sarif`` to write a single SARIF 2.1.0 JSON report, including when no
+problems are found. For GitHub code scanning, run yamllint from the repository
+root so that file locations are relative to the checkout.
+
+.. code:: bash
+
+ yamllint -f sarif . > yamllint.sarif
+
+The usual exit codes still apply. In CI, arrange for the SARIF upload to run
+when lint findings cause yamllint to exit with status 1 or, with ``--strict``,
+status 2 for warnings.
+
 If you have a custom linting configuration file (see :doc:`how to configure
 yamllint <configuration>`), it can be passed to yamllint using the ``-c``
 option:

@@ -15,13 +15,16 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import glob
+import json
 import locale
 import os
+from pathlib import Path
 import pty
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tests.common import (
     RunContext,
@@ -591,6 +594,103 @@ class CommandLineTestCase(unittest.TestCase):
             f'::endgroup::\n\n')
         self.assertEqual(
             (ctx.returncode, ctx.stdout, ctx.stderr), (1, expected_out, ''))
+
+    def test_run_format_sarif_multiple_files(self):
+        filename = 'sub/café #%.yaml'
+        with temp_workspace({
+            filename: '---\nkey: café🌱  \n',
+            'other.yaml': 'key: value  \n',
+            'link.yaml': f'symlink://{filename}',
+        }):
+            with RunContext(self) as ctx:
+                cli.run(('-d', 'default', '-f', 'sarif', './link.yaml',
+                         os.path.abspath('other.yaml')))
+
+        self.assertEqual((ctx.returncode, ctx.stderr), (1, ''))
+        report = json.loads(ctx.stdout)
+        self.assertEqual(report['version'], '2.1.0')
+        run, = report['runs']
+        self.assertEqual(run['columnKind'], 'unicodeCodePoints')
+        driver = run['tool']['driver']
+        self.assertEqual(driver['name'], 'yamllint')
+        self.assertCountEqual(
+            [rule['id'] for rule in driver['rules']],
+            ['trailing-spaces', 'document-start'])
+        expected = [
+            ('trailing-spaces', 'error', 'trailing spaces',
+             'sub/caf%C3%A9%20%23%25.yaml', 2, 11),
+            ('document-start', 'warning', 'missing document start "---"',
+             'other.yaml', 1, 1),
+            ('trailing-spaces', 'error', 'trailing spaces',
+             'other.yaml', 1, 11),
+        ]
+        self.assertEqual(len(run['results']), len(expected))
+        for result, (rule_id, level, message, uri, line, column) in zip(
+                run['results'], expected, strict=True):
+            self.assertEqual(result['ruleId'], rule_id)
+            self.assertEqual(result['level'], level)
+            self.assertEqual(result['message'], {'text': message})
+            self.assertEqual(result['locations'], [{
+                'physicalLocation': {
+                    'artifactLocation': {'uri': uri},
+                    'region': {'startLine': line, 'startColumn': column},
+                },
+            }])
+
+    def test_run_format_sarif_exit_codes_and_warnings(self):
+        for filename, flags, expected_code, expected_levels in (
+            ('sub/ok.yaml', (), 0, []),
+            ('warn.yaml', (), 0, ['warning']),
+            ('warn.yaml', ('--strict',), 2, ['warning']),
+            ('warn.yaml', ('--strict', '--no-warnings'), 2, []),
+            ('a.yaml', ('--strict',), 1, ['error', 'error']),
+        ):
+            with self.subTest(filename=filename, flags=flags):
+                path = Path(self.wd, filename)
+                with RunContext(self) as ctx:
+                    cli.run(('-d', 'default', '-f', 'sarif', *flags,
+                             str(path)))
+
+                self.assertEqual((ctx.returncode, ctx.stderr),
+                                 (expected_code, ''))
+                run, = json.loads(ctx.stdout)['runs']
+                levels = [item['level'] for item in run['results']]
+                self.assertEqual(levels, expected_levels)
+                for result in run['results']:
+                    location, = result['locations']
+                    self.assertEqual(
+                        location['physicalLocation']['artifactLocation'],
+                        {'uri': path.resolve().as_uri()})
+
+    def test_run_format_sarif_syntax_error_from_stdin(self):
+        with tempfile.TemporaryFile(mode='w+', encoding='utf-8',
+                                    newline='\n') as file:
+            file.write('invalid scalar\nkey: value\n')
+            file.seek(0)
+            with patch.object(sys, 'stdin', file), RunContext(self) as ctx:
+                cli.run(('-d', 'default', '-f', 'sarif', '-'))
+
+        self.assertEqual((ctx.returncode, ctx.stderr), (1, ''))
+        run, = json.loads(ctx.stdout)['runs']
+        result, = run['results']
+        self.assertEqual(result['ruleId'], 'syntax')
+        self.assertEqual(result['level'], 'error')
+        self.assertTrue(result['message']['text'].startswith('syntax error:'))
+        self.assertEqual(result['locations'], [{
+            'physicalLocation': {
+                'artifactLocation': {'uri': 'stdin'},
+                'region': {'startLine': 2, 'startColumn': 4},
+            },
+        }])
+
+    def test_run_format_sarif_file_error(self):
+        with temp_workspace({'a.yaml': 'key: value  \n'}):
+            with RunContext(self) as ctx:
+                cli.run(('-d', 'default', '-f', 'sarif', 'a.yaml',
+                         'missing.yaml'))
+
+        self.assertEqual((ctx.returncode, ctx.stdout), (-1, ''))
+        self.assertIn('missing.yaml', ctx.stderr)
 
     def test_github_actions_detection(self):
         path = os.path.join(self.wd, 'a.yaml')
