@@ -19,6 +19,22 @@ from tests.common import RuleTestCase
 class AnchorsTestCase(RuleTestCase):
     rule_id = 'anchors'
 
+    def test_ambiguous_colons(self):
+        source = ('---\n'
+                  '- &a:b value\n'
+                  '- *a: 42\n'
+                  '- {*a: 42}\n'
+                  '- *a : 42\n'
+                  '- {*a : 42}\n'
+                  '- "&ordinary:value"\n')
+        self.check(source, None, problem1=(2, 5), problem2=(3, 5),
+                   problem3=(4, 6))
+        self.check(source, 'anchors: {forbid-ambiguous-anchor-names: false}',
+                   problem1=(3, 5), problem2=(4, 6))
+        self.check(source, 'anchors: {require-space-after-alias-key: false}',
+                   problem1=(2, 5))
+        self.check(source, 'anchors: disable')
+
     def test_disabled(self):
         conf = 'anchors: disable'
         self.check('---\n'

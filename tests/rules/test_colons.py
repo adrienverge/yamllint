@@ -261,7 +261,8 @@ class ColonTestCase(RuleTestCase):
     # noted `{*x : 4}`. The reason is that a colon can be part of an anchor
     # name. See commit message for more details.
     def test_with_alias_as_key(self):
-        conf = 'colons: {max-spaces-before: 0, max-spaces-after: 1}'
+        conf = ('colons: {max-spaces-before: 0, max-spaces-after: 1}\n'
+                'anchors: {require-space-after-alias-key: false}')
         self.check('---\n'
                    '- anchor: &a key\n'
                    '- *a: 42\n'
