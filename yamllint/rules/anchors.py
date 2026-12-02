@@ -26,6 +26,11 @@ anchors.
   anchor.
 * Set ``forbid-unused-anchors`` to ``true`` to avoid anchors being declared but
   not used anywhere in the YAML document via alias.
+* Set ``forbid-ambiguous-anchor-names`` to ``true`` to avoid colons in anchor
+  and alias names. Some YAML parsers end the name at the first colon.
+* Set ``require-space-after-alias-key`` to ``true`` to require a space between
+  an alias used as a mapping key and the colon that follows it. For example,
+  write ``*key : value`` instead of ``*key: value``.
 
 .. rubric:: Default values (when enabled)
 
@@ -36,6 +41,8 @@ anchors.
      forbid-undeclared-aliases: true
      forbid-duplicated-anchors: false
      forbid-unused-anchors: false
+     forbid-ambiguous-anchor-names: true
+     require-space-after-alias-key: true
 
 .. rubric:: Examples
 
@@ -112,21 +119,54 @@ ID = 'anchors'
 TYPE = 'token'
 CONF = {'forbid-undeclared-aliases': bool,
         'forbid-duplicated-anchors': bool,
-        'forbid-unused-anchors': bool}
+        'forbid-unused-anchors': bool,
+        'forbid-ambiguous-anchor-names': bool,
+        'require-space-after-alias-key': bool}
 DEFAULT = {'forbid-undeclared-aliases': True,
            'forbid-duplicated-anchors': False,
-           'forbid-unused-anchors': False}
+           'forbid-unused-anchors': False,
+           'forbid-ambiguous-anchor-names': True,
+           'require-space-after-alias-key': True}
+
+
+def _check_colon(conf, token, next):
+    if not isinstance(token, (yaml.AnchorToken, yaml.AliasToken)):
+        return
+    mark = token.end_mark
+    # PyYAML stops the name at the first colon, even when the colon is part
+    # of the name according to the YAML grammar.
+    if mark.buffer[mark.pointer:mark.pointer + 1] != ':':
+        return
+    if (isinstance(token, yaml.AliasToken) and
+            isinstance(next, yaml.ValueToken)):
+        if conf['require-space-after-alias-key']:
+            yield LintProblem(mark.line + 1, mark.column + 1,
+                              'missing space after alias used as a key')
+    elif conf['forbid-ambiguous-anchor-names']:
+        yield LintProblem(mark.line + 1, mark.column + 1,
+                          'ambiguous colon in anchor or alias name')
+
+
+def _check_unused(token, next, anchors):
+    if isinstance(next, (yaml.StreamEndToken, yaml.DocumentStartToken,
+                         yaml.DocumentEndToken)):
+        for name, info in anchors.items():
+            if not info['used']:
+                yield LintProblem(info['line'] + 1, info['column'] + 1,
+                                  f'found unused anchor "{name}"')
+    elif isinstance(token, yaml.AliasToken):
+        anchors.get(token.value, {})['used'] = True
 
 
 def check(conf, token, prev, next, nextnext, context):
-    if (conf['forbid-undeclared-aliases'] or
-            conf['forbid-duplicated-anchors'] or
-            conf['forbid-unused-anchors']):
-        if isinstance(token, (
-                yaml.StreamStartToken,
-                yaml.DocumentStartToken,
-                yaml.DocumentEndToken)):
-            context['anchors'] = {}
+    yield from _check_colon(conf, token, next)
+    track = (conf['forbid-undeclared-aliases'] or
+             conf['forbid-duplicated-anchors'] or
+             conf['forbid-unused-anchors'])
+    if track and isinstance(token, (yaml.StreamStartToken,
+                                    yaml.DocumentStartToken,
+                                    yaml.DocumentEndToken)):
+        context['anchors'] = {}
 
     if (conf['forbid-undeclared-aliases'] and
             isinstance(token, yaml.AliasToken) and
@@ -143,31 +183,11 @@ def check(conf, token, prev, next, nextnext, context):
             f'found duplicated anchor "{token.value}"')
 
     if conf['forbid-unused-anchors']:
-        # Unused anchors can only be detected at the end of Document.
-        # End of document can be either
-        #   - end of stream
-        #   - end of document sign '...'
-        #   - start of a new document sign '---'
-        # If next token indicates end of document,
-        # check if the anchors have been used or not.
-        # If they haven't been used, report problem on those anchors.
-        if isinstance(next, (yaml.StreamEndToken,
-                             yaml.DocumentStartToken,
-                             yaml.DocumentEndToken)):
-            for anchor, info in context['anchors'].items():
-                if not info['used']:
-                    yield LintProblem(info['line'] + 1,
-                                      info['column'] + 1,
-                                      f'found unused anchor "{anchor}"')
-        elif isinstance(token, yaml.AliasToken):
-            context['anchors'].get(token.value, {})['used'] = True
+        yield from _check_unused(token, next, context['anchors'])
 
-    if (conf['forbid-undeclared-aliases'] or
-            conf['forbid-duplicated-anchors'] or
-            conf['forbid-unused-anchors']):
-        if isinstance(token, yaml.AnchorToken):
-            context['anchors'][token.value] = {
-                'line': token.start_mark.line,
-                'column': token.start_mark.column,
-                'used': False
-            }
+    if track and isinstance(token, yaml.AnchorToken):
+        context['anchors'][token.value] = {
+            'line': token.start_mark.line,
+            'column': token.start_mark.column,
+            'used': False
+        }
