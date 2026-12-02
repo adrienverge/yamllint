@@ -154,3 +154,11 @@ class CommentsIndentationTestCase(RuleTestCase):
         self.check('---\n'
                    ' # not ok\n'
                    '- a  # inline\n', conf, problem=(2, 2))
+
+    def test_comment_after_block_scalar(self):
+        conf = 'comments-indentation: enable'
+        self.check('---\n'
+                   'value: |\n'
+                   '  text\n'
+                   ' # misindented comment\n'
+                   'next: value\n', conf, problem=(4, 2))
