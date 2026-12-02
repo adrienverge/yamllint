@@ -98,8 +98,18 @@ TYPE = 'comment'
 
 def check(conf, comment):
     # Only check block comments
-    if (not isinstance(comment.token_before, yaml.StreamStartToken) and
-            comment.token_before.end_mark.line + 1 == comment.line_no):
+    if comment.is_inline():
+        return
+
+    # A block scalar's trailing comment can have its own indentation when
+    # there is no more content in the surrounding block.
+    if (isinstance(comment.token_before, yaml.ScalarToken) and
+            comment.token_before.style in ('|', '>') and
+            comment.token_before.end_mark.line + 1 == comment.line_no and
+            isinstance(comment.token_after, (yaml.BlockEndToken,
+                                             yaml.DocumentEndToken,
+                                             yaml.DocumentStartToken,
+                                             yaml.StreamEndToken))):
         return
 
     next_line_indent = comment.token_after.start_mark.column
