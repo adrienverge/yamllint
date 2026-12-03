@@ -65,6 +65,19 @@ enable ...`` directive comments. For instance:
 
  - rest of the document...
 
+An ``enable`` directive restores checks suppressed by an earlier ``disable``
+directive. Only rules enabled in the :doc:`configuration <configuration>` run,
+with the options set there. For example, ``document-start: {present: false}``
+forbids ``---``. The following configuration requires ``---`` only in
+``metadata.yaml`` when running ``yamllint .`` from the project root.
+
+.. code-block:: yaml
+
+ rules:
+   document-start:
+     present: true
+     ignore: ['*', '!/metadata.yaml']
+
 It is possible, although not recommend, to disabled **all** rules:
 
 .. code-block:: yaml
