@@ -48,6 +48,14 @@ you can workaround this by putting the templating syntax in a YAML comment. See
 If you need to disable multiple rules, it is allowed to chain rules like this:
 ``# yamllint disable-line rule:hyphens rule:commas rule:indentation``.
 
+To suppress problems on a comment itself, append a directive starting with
+``# yamllint disable-line``. It applies to that comment's line, rather than
+the following line:
+
+.. code-block:: yaml
+
+ # This comment is deliberately long.  # yamllint disable-line rule:line-length
+
 Disabling checks for all (or part of) the file
 ----------------------------------------------
 

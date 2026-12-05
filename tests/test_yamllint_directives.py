@@ -330,6 +330,34 @@ class YamllintDirectivesTestCase(RuleTestCase):
                    conf,
                    problem=(6, 2, 'comments-indentation'))
 
+    def test_disable_line_inside_comment(self):
+        conf = ('comments-indentation: {}\n'
+                'indentation: disable\n'
+                'line-length: {max: 80}\n')
+        self.check('---\n'
+                   'top:\n'
+                   '  matrix:\n'
+                   '  - some: val\n'
+                   '    key: another\n'
+                   '  # include: []  # yamllint disable-line '
+                   'rule:comments-indentation rule:line-length\n',
+                   conf)
+        self.check('---\n'
+                   '# comment  # yamllint disable-line rule:line-length\n'
+                   '# This comment is deliberately longer than eighty '
+                   'characters and must still be checked.\n',
+                   conf,
+                   problem=(3, 81, 'line-length'))
+        self.check('---\n'
+                   '- bad   : colon  # explanation  # yamllint disable-line\n'
+                   '- bad   : colon\n',
+                   self.conf,
+                   problem=(3, 8, 'colons'))
+        self.check('---\n'
+                   '- bad   : colon  # explanation yamllint disable-line\n',
+                   self.conf,
+                   problem=(2, 8, 'colons'))
+
     def test_disable_file_directive(self):
         conf = ('comments: {min-spaces-from-content: 2}\n'
                 'comments-indentation: {}\n')
