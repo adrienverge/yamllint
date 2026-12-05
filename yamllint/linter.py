@@ -111,8 +111,10 @@ def get_cosmetic_problems(buffer, conf, filepath):
         def process_comment(self, comment):
             comment = str(comment)
 
-            if re.match(r'^# yamllint disable-line( rule:\S+)*\s*$', comment):
-                items = comment[23:].rstrip().split(' ')
+            match = re.search(r'# yamllint disable-line( rule:\S+)*\s*$',
+                              comment)
+            if match:
+                items = match.group()[23:].rstrip().split(' ')
                 rules = [item[5:] for item in items][1:]
                 if len(rules) == 0:
                     self.rules = self.all_rules.copy()
@@ -149,7 +151,8 @@ def get_cosmetic_problems(buffer, conf, filepath):
                     cache.append(problem)
 
             disabled.process_comment(elem)
-            if elem.is_inline():
+            if (elem.is_inline() or
+                    '# yamllint disable-line' in str(elem)[1:]):
                 disabled_for_line.process_comment(elem)
             else:
                 disabled_for_next_line.process_comment(elem)
