@@ -143,7 +143,11 @@ def check(conf, line):
                 if line.buffer[start] == '#':
                     while line.buffer[start] == '#':
                         start += 1
-                    start += 1
+                    if start < line.end and line.buffer[start] == ' ':
+                        start += 1
+                        while (start + 1 < line.end and
+                               line.buffer[start] == ' '):
+                            start += 1
                 elif line.buffer[start] == '-':
                     start += 2
 
