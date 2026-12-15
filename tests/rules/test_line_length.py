@@ -142,6 +142,19 @@ class LineLengthTestCase(RuleTestCase):
                    'loooooooooong+word+and+some+space+at+the+end       \n',
                    conf, problem=(2, 21))
 
+    def test_non_breakable_word_in_padded_comment(self):
+        conf = 'line-length: {max: 20, allow-non-breakable-words: true}'
+        self.check('---\n#   http://localhost/very/long/url\n', conf)
+        self.check('---\n##   Rechtsschutzversicherungsgesellschaften\n', conf)
+        self.check('---\n#   * http://localhost/very/long/url\n', conf,
+                   problem=(2, 21))
+        self.check('---\n#' + 21 * ' ' + '\n',
+                   conf + '\ntrailing-spaces: disable', problem=(2, 21))
+
+        conf = 'line-length: {max: 20, allow-non-breakable-words: false}'
+        self.check('---\n#   http://localhost/very/long/url\n', conf,
+                   problem=(2, 21))
+
     def test_non_breakable_inline_mappings(self):
         conf = ('line-length: {max: 20, '
                 'allow-non-breakable-inline-mappings: true}')
