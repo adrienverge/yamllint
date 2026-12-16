@@ -41,6 +41,14 @@ Use this rule to force comments to be indented like content.
         # - 4
         - 5
 
+   the following code snippet would **PASS**:
+   ::
+
+    list:
+      - name: apple
+        count: 2
+      # - name: pear
+
    the following code snippet would **FAIL**:
    ::
 
@@ -130,7 +138,12 @@ def check(conf, comment):
             not comment.comment_before.is_inline()):
         prev_line_indent = comment.comment_before.column_no - 1
 
-    if (comment.column_no - 1 != prev_line_indent and
-            comment.column_no - 1 != next_line_indent):
+    # A comment after a multi-line sequence item can align with its dash.
+    indent = comment.column_no - 1
+    if (next_line_indent < indent < prev_line_indent and
+            indent in comment.entry_indents):
+        return
+
+    if indent != prev_line_indent and indent != next_line_indent:
         yield LintProblem(comment.line_no, comment.column_no,
                           'comment not indented like content')

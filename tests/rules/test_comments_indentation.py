@@ -154,3 +154,46 @@ class CommentsIndentationTestCase(RuleTestCase):
         self.check('---\n'
                    ' # not ok\n'
                    '- a  # inline\n', conf, problem=(2, 2))
+
+    def test_comment_after_sequence_item(self):
+        conf = 'comments-indentation: enable'
+        self.check('---\n'
+                   'platforms:\n'
+                   '  - name: centos\n'
+                   '    version: 8\n'
+                   '  # - name: debian\n'
+                   '  #   version: 10\n', conf)
+        self.check('---\n'
+                   'platforms:\n'
+                   '  - name: centos\n'
+                   '    version: 8  # inline\n'
+                   '  # - name: debian\n'
+                   'other: true\n', conf)
+        self.check('---\n'
+                   'platforms:\n'
+                   '  - name: centos\n'
+                   '    version: 8\n'
+                   '   # misaligned\n', conf, problem=(5, 4))
+        self.check('---\n'
+                   'platforms:\n'
+                   '  - name: centos\n'
+                   '    version: 8\n'
+                   '  # still inside the mapping\n'
+                   '    enabled: true\n', conf, problem=(5, 3))
+
+    def test_comment_after_nested_sequence_item(self):
+        conf = 'comments-indentation: enable'
+        self.check('---\n'
+                   'groups:\n'
+                   '  - members:\n'
+                   '      - name: Alice\n'
+                   '        active: true\n'
+                   '      # - name: Bob\n'
+                   '  # - members: []\n', conf)
+        self.check('---\n'
+                   'groups:\n'
+                   '  - members: []\n'
+                   'other:\n'
+                   '  nested:\n'
+                   '    key: value\n'
+                   '  # no longer in the sequence\n', conf, problem=(7, 3))

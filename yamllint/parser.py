@@ -39,7 +39,8 @@ class Token:
 
 class Comment:
     def __init__(self, line_no, column_no, buffer, pointer,
-                 token_before=None, token_after=None, comment_before=None):
+                 token_before=None, token_after=None, comment_before=None,
+                 entry_indents=()):
         self.line_no = line_no
         self.column_no = column_no
         self.buffer = buffer
@@ -47,6 +48,7 @@ class Comment:
         self.token_before = token_before
         self.token_after = token_after
         self.comment_before = comment_before
+        self.entry_indents = tuple(entry_indents)
 
     def __str__(self):
         end = self.buffer.find('\n', self.pointer)
@@ -87,7 +89,7 @@ def line_generator(buffer):
     yield Line(line_no, buffer, start=cur, end=len(buffer))
 
 
-def comments_between_tokens(token1, token2):
+def comments_between_tokens(token1, token2, entry_indents=()):
     """Find all comments between two tokens"""
     if token2 is None:
         buf = token1.end_mark.buffer[token1.end_mark.pointer:]
@@ -109,7 +111,7 @@ def comments_between_tokens(token1, token2):
         if pos != -1:
             comment = Comment(line_no, column_no + pos,
                               token1.end_mark.buffer, pointer + pos,
-                              token1, token2, comment_before)
+                              token1, token2, comment_before, entry_indents)
             yield comment
 
             comment_before = comment
@@ -128,6 +130,7 @@ def token_or_comment_generator(buffer):
         return
 
     try:
+        entry_indents = []
         prev = None
         curr = yaml_loader.get_token()
         while curr is not None:
@@ -137,7 +140,17 @@ def token_or_comment_generator(buffer):
 
             yield Token(curr.start_mark.line + 1, curr, prev, next, nextnext)
 
-            yield from comments_between_tokens(curr, next)
+            # Track the column of the dash introducing each block, if any.
+            if isinstance(curr, (yaml.BlockMappingStartToken,
+                                 yaml.BlockSequenceStartToken)):
+                if isinstance(prev, yaml.BlockEntryToken):
+                    entry_indents.append(prev.start_mark.column)
+                else:
+                    entry_indents.append(None)
+            elif isinstance(curr, yaml.BlockEndToken):
+                entry_indents.pop()
+
+            yield from comments_between_tokens(curr, next, entry_indents)
 
             prev = curr
             curr = next
