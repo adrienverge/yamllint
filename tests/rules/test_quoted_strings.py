@@ -480,6 +480,18 @@ class QuotedValuesTestCase(RuleTestCase):
                    'flow: {k1: "value"}\n',        # fails
                    conf, problem1=(2, 12))
 
+    def test_only_when_needed_in_flow_collections(self):
+        conf = ('quoted-strings:\n'
+                '  required: only-when-needed\n')
+
+        # Tokens such as !tag can make the scanner reject the unquoted
+        # probe while it is still reading the opening mapping.
+        self.check('---\n'
+                   'mapping: {a: "!tag", b: "?item", c: "#text"}\n'
+                   'sequence: [":days", "?item", "#text", "@user", "!tag"]\n'
+                   'plain: ["value"]\n',          # fails
+                   conf, problem1=(4, 9))
+
     def test_only_when_needed_extras(self):
         conf = ('quoted-strings:\n'
                 '  required: true\n'

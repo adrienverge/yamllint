@@ -254,12 +254,11 @@ def _quotes_are_needed(token, is_inside_a_flow):
         end_token = yaml.BlockEndToken
 
     loader = yaml.BaseLoader(probe)
-    # Remove the 5 first tokens corresponding to 'key: ' (StreamStartToken,
-    # BlockMappingStartToken or FlowMappingStartToken, KeyToken,
-    # ScalarToken(value=key), ValueToken)
-    for _ in range(5):
-        loader.get_token()
     try:
+        # Skip the five tokens up to and including the mapping's colon.
+        # In flow context the scanner can read ahead into the value here.
+        for _ in range(5):
+            loader.get_token()
         a, b = loader.get_token(), loader.get_token()
     except yaml.scanner.ScannerError:
         return True
