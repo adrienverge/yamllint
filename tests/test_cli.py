@@ -408,6 +408,20 @@ class CommandLineTestCase(unittest.TestCase):
         self.assertEqual(ctx.stdout, '')
         self.assertRegex(ctx.stderr, r'No such file or directory')
 
+    def test_run_undecodable_file(self):
+        files = {'image.jpg': b'\xff\xd8\xff\xe0',
+                 'bad.yaml': b'---\nkey: \xc3\xa9t\xc3\xa9 \xff\n'}
+        with temp_workspace(files):
+            with RunContext(self) as ctx:
+                cli.run(('-f', 'parsable', 'image.jpg', 'bad.yaml'))
+        self.assertEqual(ctx.returncode, 1)
+        self.assertEqual(ctx.stdout, (
+            'image.jpg:1:1: [error] syntax error: cannot decode as utf-8 '
+            '(invalid start byte) (syntax)\n'
+            'bad.yaml:2:10: [error] syntax error: cannot decode as utf-8 '
+            '(invalid start byte) (syntax)\n'))
+        self.assertEqual(ctx.stderr, '')
+
     def test_run_one_problem_file(self):
         path = os.path.join(self.wd, 'a.yaml')
 

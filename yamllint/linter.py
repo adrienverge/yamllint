@@ -13,6 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import codecs
 import io
 import re
 
@@ -199,7 +200,22 @@ def _run(buffer, conf, filepath):
     assert hasattr(buffer, '__getitem__'), \
         '_run() argument must be a buffer, not a stream'
     if isinstance(buffer, bytes):
-        buffer = decoder.auto_decode(buffer)
+        try:
+            buffer = decoder.auto_decode(buffer)
+        except UnicodeDecodeError as e:
+            # UTF-8 offsets exclude the BOM, other codecs decode it as U+FEFF
+            data = buffer.removeprefix(codecs.BOM_UTF8)
+            prefix = data[:e.start].decode(e.encoding, errors='replace')
+            prefix = prefix.removeprefix('\ufeff')
+            line = prefix.count('\n')
+            column = len(prefix) - (prefix.rfind('\n') + 1)
+            problem = LintProblem(
+                line + 1, column + 1,
+                f'syntax error: cannot decode as {e.encoding} ({e.reason})'
+                ' (syntax)')
+            problem.level = 'error'
+            yield problem
+            return
 
     first_line = next(parser.line_generator(buffer)).content
     if re.match(r'^#\s*yamllint disable-file\s*$', first_line):
