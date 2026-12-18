@@ -197,3 +197,24 @@ class CommentsIndentationTestCase(RuleTestCase):
                    '  nested:\n'
                    '    key: value\n'
                    '  # no longer in the sequence\n', conf, problem=(7, 3))
+
+    def test_comment_after_indentless_sequence_item(self):
+        conf = ('comments-indentation: enable\n'
+                'indentation: {indent-sequences: false}')
+        self.check('---\n'
+                   'platforms:\n'
+                   '- name: centos\n'
+                   '  version: 8\n'
+                   '# - name: debian\n', conf)
+
+    def test_sequence_indentation_does_not_cross_documents(self):
+        self.check('---\n'
+                   'platforms:\n'
+                   '  - name: centos\n'
+                   '    version: 8\n'
+                   '---\n'
+                   'other:\n'
+                   '  nested:\n'
+                   '    key: value\n'
+                   '  # no sequence in this document\n',
+                   'comments-indentation: enable', problem=(9, 3))
