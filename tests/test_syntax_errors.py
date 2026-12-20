@@ -33,6 +33,14 @@ class YamlLintTestCase(RuleTestCase):
                    'doc: ument\n'
                    '...\n', None, problem=(3, 1))
 
+    def test_flow_collection_closed_on_a_later_line(self):
+        # The indentation rule used to crash on this input, comparing a None
+        # expected indentation with an int.
+        self.check('---\n'
+                   'foo-key: |\n'
+                   '  {\n'
+                   '}\n', None, problem=(4, 1))
+
     def test_non_printable_characters(self):
         # PyYAML rejects non-printable characters (control characters such as
         # NUL or DEL) with a ReaderError, which is a YAMLError but not a
