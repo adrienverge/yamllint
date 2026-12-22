@@ -26,6 +26,8 @@ Use this rule to control the position and formatting of comments.
 * ``min-spaces-from-content`` is used to visually separate inline comments from
   content. It defines the minimal required number of spaces between a comment
   and its preceding content.
+* ``max-spaces-from-content`` sets the maximum number of spaces between an
+  inline comment and its preceding content. Set it to ``-1`` for no limit.
 
 .. rubric:: Default values (when enabled)
 
@@ -36,6 +38,7 @@ Use this rule to control the position and formatting of comments.
      require-starting-space: true
      ignore-shebangs: true
      min-spaces-from-content: 2
+     max-spaces-from-content: -1
 
 .. rubric:: Examples
 
@@ -70,6 +73,18 @@ Use this rule to control the position and formatting of comments.
    ::
 
     x = 2 ^ 127 - 1 # Mersenne prime number
+
+#. With ``comments: {min-spaces-from-content: 1, max-spaces-from-content: 1}``
+
+   the following code snippet would **PASS**:
+   ::
+
+    x = 2 ^ 127 - 1 # Mersenne prime number
+
+   the following code snippet would **FAIL**:
+   ::
+
+    x = 2 ^ 127 - 1  # Mersenne prime number
 """
 
 
@@ -79,19 +94,28 @@ ID = 'comments'
 TYPE = 'comment'
 CONF = {'require-starting-space': bool,
         'ignore-shebangs': bool,
-        'min-spaces-from-content': int}
+        'min-spaces-from-content': int,
+        'max-spaces-from-content': int}
 DEFAULT = {'require-starting-space': True,
            'ignore-shebangs': True,
-           'min-spaces-from-content': 2}
+           'min-spaces-from-content': 2,
+           'max-spaces-from-content': -1}
 
 
 def check(conf, comment):
-    if (conf['min-spaces-from-content'] != -1 and comment.is_inline() and
-            comment.pointer - comment.token_before.end_mark.pointer <
-            conf['min-spaces-from-content']):
-        yield LintProblem(comment.line_no, comment.column_no,
-                          'too few spaces before comment: expected '
-                          f'{conf["min-spaces-from-content"]}')
+    if comment.is_inline():
+        spaces = comment.pointer - comment.token_before.end_mark.pointer
+        min_spaces = conf['min-spaces-from-content']
+        max_spaces = conf['max-spaces-from-content']
+
+        if max_spaces != -1 and spaces > max_spaces:
+            yield LintProblem(comment.line_no, comment.column_no,
+                              'too many spaces before comment: expected '
+                              f'{max_spaces}')
+        elif min_spaces != -1 and spaces < min_spaces:
+            yield LintProblem(comment.line_no, comment.column_no,
+                              'too few spaces before comment: expected '
+                              f'{min_spaces}')
 
     if conf['require-starting-space']:
         text_start = comment.pointer + 1
