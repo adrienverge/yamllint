@@ -739,6 +739,74 @@ class CommandLineTestCase(unittest.TestCase):
 
 
 class CommandLineConfigTestCase(unittest.TestCase):
+    def test_print_config(self):
+        with temp_workspace({
+            '.yamllint': 'extends: relaxed\nrules: {line-length: {max: 99}}',
+            'sub': [],
+        }):
+            os.chdir('sub')
+            with RunContext(self) as ctx:
+                cli.run(('--print-config',))
+            self.assertEqual((ctx.returncode, ctx.stderr), (0, ''))
+            conf = config.YamlLintConfig(ctx.stdout)
+            self.assertEqual(conf.rules['line-length']['max'], 99)
+            self.assertEqual(conf.rules['line-length']['level'], 'warning')
+            self.assertIs(conf.rules['comments'], False)
+
+            with RunContext(self) as ctx:
+                cli.run(('--print-config', '-d', 'default'))
+            self.assertEqual((ctx.returncode, ctx.stderr), (0, ''))
+            conf = config.YamlLintConfig(ctx.stdout)
+            self.assertEqual(conf.rules['line-length']['max'], 80)
+            self.assertEqual(conf.rules['line-length']['level'], 'error')
+
+    def test_print_config_round_trip(self):
+        with temp_workspace({
+            'base.conf': ('extends: default\nignore-from-file: global.ignore\n'
+                          'rules:\n  trailing-spaces:\n'
+                          '    ignore-from-file: rule.ignore\n'),
+            'project.conf': ('extends: base.conf\nlocale: C\n'
+                             'yaml-files: ["*.conf"]\n'),
+            'global.ignore': '# comment\ngenerated/\n!generated/keep.yaml\n',
+            'rule.ignore': '文档.yaml\n',
+        }):
+            with RunContext(self) as ctx:
+                cli.run(('-c', 'project.conf', '--print-config'))
+            self.assertEqual((ctx.returncode, ctx.stderr), (0, ''))
+            snapshot = ctx.stdout
+
+        # No base or ignore files exist in the new workspace.
+        with temp_workspace({'snapshot': snapshot}):
+            conf = config.YamlLintConfig(file='snapshot')
+            self.assertEqual(conf.locale, 'C')
+            self.assertTrue(conf.is_yaml_file('example.conf'))
+            self.assertFalse(conf.is_yaml_file('example.yaml'))
+            self.assertTrue(conf.is_file_ignored('generated/data.yaml'))
+            self.assertFalse(conf.is_file_ignored('generated/keep.yaml'))
+            self.assertNotIn('trailing-spaces',
+                             [r.ID for r in conf.enabled_rules('文档.yaml')])
+            self.assertIn('trailing-spaces',
+                          [r.ID for r in conf.enabled_rules('other.yaml')])
+            with RunContext(self) as ctx:
+                cli.run(('-c', 'snapshot', '--print-config'))
+            self.assertEqual((ctx.returncode, ctx.stdout, ctx.stderr),
+                             (0, snapshot, ''))
+
+    def test_print_config_empty(self):
+        with RunContext(self) as ctx:
+            cli.run(('--print-config', '-d', '{rules: {}, yaml-files: []}'))
+        self.assertEqual((ctx.returncode, ctx.stderr), (0, ''))
+        conf = config.YamlLintConfig(ctx.stdout)
+        self.assertEqual(conf.rules, {})
+        self.assertFalse(conf.is_yaml_file('example.yaml'))
+
+    def test_print_config_input_conflicts(self):
+        for arg in ('input.yaml', '-', '--list-files'):
+            with self.subTest(arg=arg), RunContext(self) as ctx:
+                cli.run(('--print-config', arg))
+            self.assertEqual(ctx.returncode, 2)
+            self.assertEqual(ctx.stdout, '')
+
     def test_config_file(self):
         workspace = {'a.yml': 'hello: world\n'}
         conf = ('---\n'

@@ -152,6 +152,9 @@ def run(argv=None):
                              help='files to check')
     files_group.add_argument('-', action='store_true', dest='stdin',
                              help='read from standard input')
+    files_group.add_argument('--print-config', action='store_true',
+                             help='print the effective configuration as YAML '
+                                  'and exit')
     config_group = parser.add_mutually_exclusive_group()
     config_group.add_argument('-c', '--config-file', dest='config_file',
                               action='store',
@@ -176,6 +179,9 @@ def run(argv=None):
                         version=f'{APP_NAME} {APP_VERSION}')
 
     args = parser.parse_args(argv)
+
+    if args.print_config and args.list_files:
+        parser.error('--print-config cannot be used with --list-files')
 
     if 'YAMLLINT_CONFIG_FILE' in os.environ:
         user_global_config = os.path.expanduser(
@@ -204,6 +210,10 @@ def run(argv=None):
     except YamlLintConfigError as e:
         print(e, file=sys.stderr)
         sys.exit(-1)
+
+    if args.print_config:
+        sys.stdout.write(conf.dump())
+        sys.exit(0)
 
     if conf.locale is not None:
         locale.setlocale(locale.LC_ALL, conf.locale)

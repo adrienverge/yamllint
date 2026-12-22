@@ -44,6 +44,28 @@ class YamlLintConfig:
         self.parse(content)
         self.validate()
 
+    def dump(self):
+        """Return the effective configuration as a standalone YAML document."""
+        def patterns(spec):
+            return [p.pattern for p in spec.patterns if p.include is not None]
+
+        rules = {}
+        for name, options in self.rules.items():
+            if options is False:
+                rules[name] = 'disable'
+            else:
+                rules[name] = {k: v for k, v in options.items()
+                               if k not in ('ignore', 'ignore-from-file')}
+                if 'ignore' in options:
+                    rules[name]['ignore'] = patterns(options['ignore'])
+
+        config = {'rules': rules, 'yaml-files': patterns(self.yaml_files)}
+        if self.ignore is not None:
+            config['ignore'] = patterns(self.ignore)
+        if self.locale is not None:
+            config['locale'] = self.locale
+        return yaml.safe_dump(config, allow_unicode=True, sort_keys=True)
+
     def is_file_ignored(self, filepath):
         return self.ignore and self.ignore.match_file(filepath)
 
