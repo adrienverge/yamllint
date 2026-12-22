@@ -15,6 +15,8 @@
 
 from tests.common import RuleTestCase
 
+from yamllint import linter
+
 
 class CommentsTestCase(RuleTestCase):
     rule_id = 'comments'
@@ -141,6 +143,40 @@ class CommentsTestCase(RuleTestCase):
                    '\n'
                    'string: "Une longue phrase." # this is French\n', conf,
                    problem1=(4, 7), problem2=(6, 11), problem3=(8, 30))
+
+    def test_exact_spaces_from_content(self):
+        conf = ('comments:\n'
+                '  min-spaces-from-content: 1\n'
+                '  max-spaces-from-content: 1\n')
+        self.check('---\n'
+                   'key: value # comment\n', conf)
+        self.check('---\n'
+                   'key: value  # comment\n', conf, problem1=(2, 13))
+
+    def test_max_spaces_from_content_without_minimum(self):
+        conf = ('comments:\n'
+                '  min-spaces-from-content: -1\n'
+                '  max-spaces-from-content: 1\n'
+                'comments-indentation: disable\n')
+        self.check('---\n'
+                   'key: value # comment\n'
+                   '    # standalone comment\n', conf)
+        self.check('---\n'
+                   'key: value    # comment\n', conf, problem1=(2, 15))
+
+    def test_conflicting_spaces_from_content(self):
+        conf = self.build_fake_config('comments:\n'
+                                      '  min-spaces-from-content: 4\n'
+                                      '  max-spaces-from-content: 1\n')
+        problems = linter.run('---\n'
+                              'key: value  # comment\n', conf)
+        self.assertEqual(
+            [problem.message for problem in problems],
+            ['too many spaces before comment: expected 1 (comments)'])
+
+    def test_no_max_spaces_from_content_by_default(self):
+        self.check('---\n'
+                   'key: value    # comment\n', None)
 
     def test_both(self):
         conf = ('comments:\n'
