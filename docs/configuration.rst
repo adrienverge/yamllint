@@ -23,6 +23,24 @@ following locations (by order of preference):
 
 Finally if no config file is found, the default configuration is applied.
 
+Inspecting the effective configuration
+--------------------------------------
+
+To see which settings yamllint will use in the current directory, run:
+
+.. code:: bash
+
+ yamllint --print-config
+
+The output is YAML, with inherited rules and rule defaults filled in. Patterns
+read through ``ignore-from-file`` are included directly, so the output can be
+passed to ``-c`` without those files. This mode does not lint any input.
+Use ``-c`` or ``-d`` as usual to select a different configuration, for example:
+
+.. code:: bash
+
+ yamllint -d relaxed --print-config
+
 Default configuration
 ---------------------
 
