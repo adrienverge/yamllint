@@ -448,8 +448,22 @@ def _check(conf, token, prev, next, nextnext, context):
 
         context['stack'][-1].explicit_key = is_explicit_key(token)
 
-    elif isinstance(token, yaml.ValueToken):
+    elif (isinstance(token, yaml.ValueToken) or
+          context.get('pending_value_properties')):
         assert context['stack'][-1].type == KEY
+
+        # If a value starts with both an anchor and a tag on the key's line,
+        # wait for the first property to get a lookahead to the actual value.
+        if context.pop('pending_value_properties', False):
+            # Preserve the first property's indentation for inline values.
+            next = (token if token.start_mark.line == nextnext.start_mark.line
+                    else nextnext)
+        elif (isinstance(next, (yaml.AnchorToken, yaml.TagToken)) and
+              isinstance(nextnext, (yaml.AnchorToken, yaml.TagToken)) and
+              prev.start_mark.line == next.start_mark.line ==
+              nextnext.start_mark.line):
+            context['pending_value_properties'] = True
+            return
 
         # Special cases:
         #     key: &anchor
