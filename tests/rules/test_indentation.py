@@ -1663,6 +1663,32 @@ class IndentationTestCase(RuleTestCase):
                    '- Clark Evans\n'
                    '- Ingy döt Net\n', conf)
 
+    def test_tag_and_anchor_on_mapping_value(self):
+        conf = 'indentation: {spaces: 2}'
+        for properties in ('!tag &anchor', '&anchor !tag'):
+            with self.subTest(properties=properties):
+                self.check('---\n'
+                           f'key: {properties}\n'
+                           '  nested: value\n'
+                           'other: value\n', conf)
+                self.check('---\n'
+                           f'key: {properties}\n'
+                           '  - item\n', conf)
+                self.check('---\n'
+                           f'key: {properties} value\n', conf)
+                self.check('---\n'
+                           f'key: {properties}\n'
+                           'other: value\n', conf)
+                self.check('---\n'
+                           f'key: {properties}\n'
+                           '    value\n', conf, problem=(3, 5))
+
+        conf = 'indentation: {spaces: consistent, indent-sequences: false}'
+        self.check('---\n'
+                   'key: !tag &anchor\n'
+                   '- item\n'
+                   'other: value\n', conf)
+
     def test_flows_imbrication(self):
         conf = 'indentation: {spaces: consistent}'
         self.check('---\n'
