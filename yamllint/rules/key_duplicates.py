@@ -127,12 +127,14 @@ def check(conf, token, prev, next, nextnext, context):
         # This check is done because KeyTokens can be found inside flow
         # sequences... strange, but allowed.
         if len(context['stack']) > 0 and context['stack'][-1].type == MAP:
-            if (next.value in context['stack'][-1].keys and
-                    # `<<` is "merge key", see http://yaml.org/type/merge.html
-                    (next.value != '<<' or
-                        conf['forbid-duplicated-merge-keys'])):
+            # Only a plain << merges mappings. Quoted << is a string key.
+            is_merge = next.plain and next.value == '<<'
+            if is_merge and not conf['forbid-duplicated-merge-keys']:
+                return
+            key = (next.value, is_merge)
+            if key in context['stack'][-1].keys:
                 yield LintProblem(
                     next.start_mark.line + 1, next.start_mark.column + 1,
                     f'duplication of key "{next.value}" in mapping')
             else:
-                context['stack'][-1].keys.append(next.value)
+                context['stack'][-1].keys.append(key)
