@@ -180,6 +180,17 @@ class KeyDuplicatesTestCase(RuleTestCase):
                    '  flow: sequence, with, key: value, mappings\n'
                    ']\n', conf)
 
+    def test_quoted_merge_key(self):
+        self.check('---\n'
+                   '"<<": one\n'
+                   "'<<': two\n", 'key-duplicates: enable', problem=(3, 1))
+
+    def test_merge_and_quoted_key(self):
+        conf = 'key-duplicates: {forbid-duplicated-merge-keys: true}'
+        self.check('---\n'
+                   '<<: {a: 1}\n'
+                   '"<<": two\n', conf)
+
     def test_forbid_duplicated_merge_keys(self):
         conf = 'key-duplicates: {forbid-duplicated-merge-keys: true}'
         self.check('---\n'
