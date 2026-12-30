@@ -245,9 +245,10 @@ def _quotes_are_needed(token, is_inside_a_flow):
     # plain in block context but not in a flow one. For instance a value
     # starting with ':' is fine unquoted in `key: :value`, whereas in
     # `{key: :value}` the leading ':' is read as a value indicator, so the
-    # quotes are required.
+    # quotes are required. The space before '}' matters for a lone '-', which
+    # PyYAML reads as a plain scalar in `{key: -}` but rejects in `{key: - }`.
     if is_inside_a_flow:
-        probe = '{key: ' + token.value + '}'
+        probe = '{key: ' + token.value + ' }'
         end_token = yaml.FlowMappingEndToken
     else:
         probe = 'key: ' + token.value

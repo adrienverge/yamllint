@@ -492,6 +492,13 @@ class QuotedValuesTestCase(RuleTestCase):
                    'plain: ["value"]\n',          # fails
                    conf, problem1=(4, 9))
 
+        # A lone '-' followed by a space is a block sequence indicator, which
+        # is not allowed inside a flow collection.
+        self.check('---\n'
+                   'mapping: { a: "-", b: "& a" }\n'
+                   'sequence: [ "-", "& a" ]\n',
+                   conf + 'braces: disable\nbrackets: disable\n')
+
     def test_only_when_needed_extras(self):
         conf = ('quoted-strings:\n'
                 '  required: true\n'
