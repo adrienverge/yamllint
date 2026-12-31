@@ -126,6 +126,20 @@ class Parent:
         self.keys = []
 
 
+def _compare_keys(left, right):
+    if '\0' not in left and '\0' not in right:
+        return strcoll(left, right)
+
+    # YAML allows escaped NULs, but strcoll rejects them. Compare the parts
+    # in order, with a shorter sequence first when the common parts match.
+    left_parts = left.split('\0')
+    right_parts = right.split('\0')
+    for a, b in zip(left_parts, right_parts, strict=False):
+        if result := strcoll(a, b):
+            return result
+    return len(left_parts) - len(right_parts)
+
+
 def check(conf, token, prev, next, nextnext, context):
     if 'stack' not in context:
         context['stack'] = []
@@ -147,10 +161,11 @@ def check(conf, token, prev, next, nextnext, context):
         if (len(context['stack']) > 0 and context['stack'][-1].type == MAP and
                 not any(re.search(r, next.value)
                         for r in conf['ignored-keys'])):
-            if any(strcoll(next.value, key) < 0
+            if any(_compare_keys(next.value, key) < 0
                    for key in context['stack'][-1].keys):
+                name = next.value.replace('\0', r'\0')
                 yield LintProblem(
                     next.start_mark.line + 1, next.start_mark.column + 1,
-                    f'wrong ordering of key "{next.value}" in mapping')
+                    f'wrong ordering of key "{name}" in mapping')
             else:
                 context['stack'][-1].keys.append(next.value)
