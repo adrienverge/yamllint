@@ -72,6 +72,18 @@ class KeyOrderingTestCase(RuleTestCase):
                    'ab: 1\n', conf,
                    problem=(4, 1))
 
+    def test_escaped_null(self):
+        conf = 'key-ordering: enable'
+        self.check('---\n'
+                   'a: 1\n'
+                   '"a\\0": 2\n'
+                   '"a\\0b": 3\n'
+                   'aa: 4\n', conf)
+        self.check('---\n'
+                   '"a\\0b": 1\n'
+                   '"a\\0a": 2\n', conf,
+                   problem=(3, 1))
+
     def test_key_duplicates(self):
         conf = ('key-duplicates: disable\n'
                 'key-ordering: enable')
